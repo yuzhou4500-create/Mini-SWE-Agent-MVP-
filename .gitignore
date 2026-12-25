@@ -13,3 +13,27 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local runtime and build outputs
+.vs/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.gguf
+*.safetensors
+desktop.log
+desktop_permissions.json
+desktop_plans.json
+desktop_journal.json
+runtime.json
+webview_profile/
+_test_desktop_data_*/
+_context_test_*/
+_desktop_tmp_*/
+**/packaging/YuzhouLauncher.cs
+**/tests/tmp*/

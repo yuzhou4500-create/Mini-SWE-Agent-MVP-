@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "yuzhou-fs": {
+      "command": "python",
+      "args": ["-u", "-m", "yuzhou_agent.mcp_server"],
+      "env": {
+        "YUZHOU_SAFE_ROOT": "D:\\FileOrganizerTest",
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}

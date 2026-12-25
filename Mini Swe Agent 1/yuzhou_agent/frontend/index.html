@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yuzhou Agent</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部极简导航栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M5.5 6.25L7.75 8L5.5 9.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9 10H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-title">Yuzhou Agent</span>
+        <span class="divider"></span>
+        <span class="status-pill" id="statusPill" title="后端连接状态">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">连接中…</span>
+        </span>
+        <button class="status-pill mcp-pill" id="mcpBtn" type="button" title="查看 MCP 工具协议与已发现工具">
+          <span class="status-dot" id="mcpDot"></span>
+          <span id="mcpText">MCP</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <select class="session-select" id="sessionSelect" aria-label="切换对话会话"></select>
+        <button class="ghost-btn" id="newSessionBtn" type="button" title="新建对话">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M8 3.25V12.75M3.25 8H12.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span>新对话</span>
+        </button>
+        <button class="ghost-btn" id="clearSessionBtn" type="button" title="清空当前对话记忆">
+          <span>清空</span>
+        </button>
+        <button class="ghost-btn" id="desktopBtn" type="button" title="AI 智能桌面管家">
+          <span class="status-dot" id="desktopDot"></span>
+          <span>桌面管家</span>
+        </button>
+        <button class="ghost-btn" id="toggleFilesBtn" type="button" aria-expanded="false" aria-controls="filesDrawer">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M2.25 4.25C2.25 3.69772 2.69772 3.25 3.25 3.25H6.2L7.7 4.75H12.75C13.3023 4.75 13.75 5.19772 13.75 5.75V11.75C13.75 12.3023 13.3023 12.75 12.75 12.75H3.25C2.69772 12.75 2.25 12.3023 2.25 11.75V4.25Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <span>工作区</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体布局：对话画布 + 可折叠工作区侧栏 -->
+    <div class="workspace-body">
+      <main class="chat-pane">
+        <div class="chat-scroll" id="chatScroll">
+          <div class="chat-container">
+            <!-- 空状态引导 -->
+            <section class="empty-state" id="emptyState">
+              <div class="empty-badge" id="sandboxBadge">MCP · D:\FileOrganizerTest</div>
+              <h1 class="empty-title">Yuzhou Agent</h1>
+              <p class="empty-subtitle" id="emptySubtitle">
+                基于 MCP（stdio JSON-RPC 2.0）协议动态发现并调用受限工作区工具。所有步骤实时可追踪。
+              </p>
+              <div class="starter-list" id="toolStarters">
+                <button class="starter-chip" type="button" data-prompt="帮我整理一下桌面。">
+                  帮我整理桌面
+                </button>
+                <button class="starter-chip" type="button" data-prompt="只整理桌面上的 PDF 文件。">
+                  只整理 PDF
+                </button>
+                <button class="starter-chip" type="button" data-prompt="找出与 AI Agent 开发相关的文件。">
+                  查找 Agent 文件
+                </button>
+                <button class="starter-chip" type="button" data-prompt="撤销上一次桌面整理。">
+                  撤销上次整理
+                </button>
+                <button class="starter-chip" type="button" data-prompt="列出工作区根目录下的所有文件和文件夹">
+                  列出工作区文件
+                </button>
+              </div>
+            </section>
+
+            <!-- 消息列表 -->
+            <div class="message-list" id="messageList" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- 底部固定输入栏 -->
+        <footer class="composer-dock">
+          <div class="composer-wrap">
+            <div class="composer-banner hidden" id="apiBanner"></div>
+            <form class="composer-card" id="chatForm">
+              <textarea
+                id="messageInput"
+                rows="1"
+                placeholder="输入指令，例如：查看 move_test 目录里有哪些文件…"
+                aria-label="输入指令"
+              ></textarea>
+              <div class="composer-footer">
+                <div class="composer-meta">
+                  <div class="provider-switch" id="modeSwitch" role="group" aria-label="切换对话模式">
+                    <button type="button" class="seg-btn active" data-mode="agent" aria-pressed="true">工具</button>
+                    <button type="button" class="seg-btn" data-mode="chat" aria-pressed="false">日常聊天</button>
+                  </div>
+                  <div class="provider-switch" id="providerSwitch" role="group" aria-label="切换模型来源">
+                    <button type="button" class="seg-btn active" data-provider="local">本地</button>
+                    <button type="button" class="seg-btn" data-provider="cloud">云端</button>
+                  </div>
+                  <button class="meta-chip" id="settingsToggle" type="button" aria-expanded="false">
+                    <span id="activeModelLabel">qwen3.5:4b-q8_0</span>
+                    <span class="meta-sep">·</span>
+                    <span id="activeStepsLabel">最多 10 步</span>
+                  </button>
+                  <div class="settings-popover hidden" id="settingsPopover" role="dialog" aria-label="运行参数">
+                    <label class="field">
+                      <span>模型名称</span>
+                      <input type="text" id="modelInput" placeholder="qwen3.5:4b-q8_0" />
+                    </label>
+                    <label class="field">
+                      <span>上下文预算（tokens）</span>
+                      <input type="text" id="contextBudgetLabel" readonly value="8192" />
+                    </label>
+                    <label class="field">
+                      <span>单轮最大工具步数</span>
+                      <input type="number" id="maxStepsInput" min="1" max="30" value="10" />
+                    </label>
+                  </div>
+                </div>
+                <div class="composer-actions">
+                  <span class="hint-text">Enter 发送 · Shift+Enter 换行</span>
+                  <button class="send-btn" id="sendBtn" type="submit" title="发送指令" aria-label="发送指令">
+                    <svg class="send-icon" width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M8 13V3M8 3L3.75 7.25M8 3L12.25 7.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span class="btn-spinner hidden" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </footer>
+      </main>
+
+      <!-- 工作区文件浏览侧栏 -->
+      <aside class="files-drawer" id="filesDrawer" aria-label="工作区文件浏览器">
+        <div class="drawer-header">
+          <div>
+            <div class="drawer-title">工作区文件</div>
+            <div class="drawer-subtitle" id="drawerPathLabel">/</div>
+          </div>
+          <div class="drawer-actions">
+            <button class="icon-btn" id="refreshFilesBtn" type="button" title="刷新目录" aria-label="刷新目录">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path d="M13 8A5 5 0 1 1 11.535 4.465L13 6M13 3.25V6H10.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button class="icon-btn" id="closeFilesBtn" type="button" title="收起侧栏" aria-label="收起侧栏">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="breadcrumb-bar" id="breadcrumbBar"></div>
+        <div class="files-list" id="filesList"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 只读文件预览弹窗 -->
+  <div class="modal-backdrop hidden" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="previewTitle">文件预览</div>
+          <div class="modal-meta" id="previewMeta"></div>
+        </div>
+        <button class="icon-btn" id="closePreviewBtn" type="button" title="关闭预览" aria-label="关闭预览">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <path d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <pre class="preview-content" id="previewContent"></pre>
+    </div>
+  </div>
+
+  <!-- AI 智能桌面管家弹窗 -->
+  <div class="modal-backdrop hidden" id="desktopModal" role="dialog" aria-modal="true" aria-labelledby="desktopModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="desktopModalTitle">AI 智能桌面管家</div>
+          <div class="modal-meta" id="desktopModalMeta">加载中…</div>
+        </div>
+        <div class="modal-header-actions">
+          <button class="ghost-btn" id="desktopUndoBtn" type="button">一键撤销</button>
+          <button class="icon-btn" id="closeDesktopBtn" type="button" title="关闭" aria-label="关闭">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+              <path d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="desktop-body" id="desktopModalBody">
+        <!-- 授权与路径区 -->
+        <section class="desktop-section">
+          <div class="desktop-section-head">
+            <span class="desktop-label">授权与目标目录</span>
+            <span class="step-badge" id="desktopAuthBadge">未授权</span>
+          </div>
+          <div class="desktop-path-row">
+            <span class="desktop-path-key">真实桌面</span>
+            <code class="desktop-path-val" id="realDesktopPath">—</code>
+            <span class="proto-tag hidden" id="onedriveTag">OneDrive</span>
+          </div>
+          <div class="desktop-path-row">
+            <span class="desktop-path-key">当前目标</span>
+            <code class="desktop-path-val" id="activeDesktopPath">—</code>
+          </div>
+          <div class="desktop-controls-row">
+            <label class="toggle-line">
+              <input type="checkbox" id="allowSnippetCheck" />
+              <span>允许读取受支持文件的少量内容以辅助分类（默认仅发送元数据）</span>
+            </label>
+          </div>
+          <div class="desktop-btn-row">
+            <button class="primary-btn" id="authRealBtn" type="button">授权访问真实桌面</button>
+            <button class="ghost-btn border-btn hidden" id="revokeAuthBtn" type="button">撤销授权</button>
+            <button class="ghost-btn border-btn" id="scanDesktopBtn" type="button">扫描桌面</button>
+          </div>
+          <div class="mock-box">
+            <input type="text" id="mockRootInput" class="text-input" placeholder="模拟桌面路径（测试用），例如 D:\FileOrganizerTest\mock_desktop" />
+            <button class="ghost-btn border-btn" id="authMockBtn" type="button">切换至模拟桌面</button>
+          </div>
+        </section>
+
+        <!-- 扫描与快速规划 -->
+        <section class="desktop-section">
+          <div class="desktop-section-head">
+            <span class="desktop-label">扫描预览与快速规划</span>
+            <span class="desktop-submeta" id="scanStatsText">尚未扫描</span>
+          </div>
+          <div class="quick-plan-row">
+            <input type="text" id="quickPlanInput" class="text-input" placeholder="输入整理指令或自定义规则，例如：把学习资料和开发项目分开" />
+            <button class="primary-btn" id="quickPlanBtn" type="button">生成整理计划</button>
+          </div>
+          <div id="desktopScanPreview" class="scan-preview hidden"></div>
+        </section>
+
+        <!-- 整理计划确认区 -->
+        <section class="desktop-section hidden" id="desktopPlanSection">
+          <div id="desktopPlanHost"></div>
+        </section>
+
+        <!-- 历史记录与撤销 -->
+        <section class="desktop-section">
+          <div class="desktop-section-head">
+            <span class="desktop-label">历史操作记录</span>
+            <span class="desktop-submeta" id="historyCountText">0 条</span>
+          </div>
+          <div id="desktopHistoryList" class="mcp-list"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MCP 协议与工具清单弹窗 -->
+  <div class="modal-backdrop hidden" id="mcpModal" role="dialog" aria-modal="true" aria-labelledby="mcpModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="mcpModalTitle">MCP 工具协议</div>
+          <div class="modal-meta" id="mcpModalMeta">加载中…</div>
+        </div>
+        <div class="modal-header-actions">
+          <button class="ghost-btn" id="reloadMcpBtn" type="button">重新发现</button>
+          <button class="icon-btn" id="closeMcpBtn" type="button" title="关闭" aria-label="关闭">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+              <path d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="mcp-body" id="mcpModalBody"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
