@@ -16,9 +16,9 @@
     provider: localStorage.getItem("yuzhou_provider") || "local",
     providers: {
       local: { id: "local", label: "本地 Ollama", model: "qwen3.5:4b-q8_0", context_budget: 8192 },
-      cloud: { id: "cloud", label: "云端 API", model: "qwen4-max", context_budget: 32768 },
+      cloud: { requires_env_key: true, id: "cloud", label: "云端 API", model: "qwen4-max", context_budget: 32768 },
     },
-    hasCloudApiKey: false,
+    hasCloudApiKey: false, choices: {}, installed: [],
     ollamaOnline: false,
     model: "qwen3.5:4b-q8_0",
     contextBudget: 8192,
@@ -73,6 +73,8 @@
     messageList: document.getElementById("messageList"),
     chatScroll: document.getElementById("chatScroll"),
     chatForm: document.getElementById("chatForm"),
+    webButton: document.getElementById("webSearchBtn"),
+    webNote: document.getElementById("webNote"),
     messageInput: document.getElementById("messageInput"),
     sendBtn: document.getElementById("sendBtn"),
     sendIcon: document.querySelector(".send-icon"),
@@ -181,6 +183,9 @@
 
   function setBusy(busy) {
     state.isBusy = busy;
+    el.webButton.disabled = busy;
+    el.settingsToggle.disabled = busy;
+    for (const btn of document.querySelectorAll(".seg-btn")) btn.disabled = busy;
     el.sendBtn.disabled = busy;
     el.messageInput.disabled = busy;
     el.sendIcon.classList.toggle("hidden", busy);
@@ -194,6 +199,7 @@
   function syncSettingsLabels() {
     const chatting = state.mode === "chat";
     el.activeModelLabel.textContent = state.model;
+    el.settingsToggle.title = "选择模型 · " + state.model;
     el.activeStepsLabel.textContent = chatting
       ? `回复上限 ${state.chatMaxOutputTokens} tokens`
       : `最多 ${state.maxSteps} 步`;
@@ -203,7 +209,7 @@
     el.maxStepsInput.disabled = chatting;
     el.messageInput.placeholder = chatting ? "聊点什么…" : toolPlaceholder;
     el.messageInput.setAttribute("aria-label", chatting ? "输入聊天消息" : "输入指令");
-    el.emptySubtitle.textContent = chatting ? "低 Token 预算，适合闲聊和简短问答。" : toolSubtitle;
+    el.emptySubtitle.textContent = chatting ? "按住 F8 说话，或输入你想聊的话题" : toolSubtitle;
     el.toolStarters.classList.toggle("hidden", chatting);
     el.modeSwitch.querySelectorAll(".seg-btn").forEach((btn) => {
       const active = btn.dataset.mode === state.mode;
@@ -213,43 +219,167 @@
     if (el.providerSwitch) {
       el.providerSwitch.querySelectorAll(".seg-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.provider === state.provider);
+        btn.setAttribute("aria-pressed",String(btn.dataset.provider === state.provider));
       });
     }
   }
 
+
+// Each source remembers its model. Keys are scoped to a single page and model.
+  const byId = id => document.getElementById(id);
+  const keys = new Map(), rejected = new Set();
+  const keyDialog = byId("keyDialog");
+  const slot = (model = state.model) => JSON.stringify([state.provider, model]);
+  const needsKey = (name = state.model) => !keys.has(slot(name)) &&
+    (rejected.has(slot(name)) || (state.providers[state.provider].requires_env_key && !state.hasCloudApiKey));
+  const isLocalPage = () => ["127.0.0.1", "localhost"].includes(location.hostname) &&
+    new URL(apiUrl("/api/chat/stream"), location.href).origin === location.origin;
+
   function updateReadyBanner() {
-    if (state.provider === "local") {
-      if (state.ollamaOnline) {
-        setStatus("ok", "本地已就绪");
-        el.apiBanner.classList.add("hidden");
-      } else {
-        setStatus("warn", "Ollama 离线");
-        el.apiBanner.textContent = "未检测到本地 Ollama（http://127.0.0.1:11434/v1），请先启动 Ollama 或切换到云端 API。";
-        el.apiBanner.classList.remove("hidden");
-      }
-      return;
-    }
-    if (state.hasCloudApiKey) {
-      setStatus("ok", "云端已就绪");
-      el.apiBanner.classList.add("hidden");
-    } else {
-      setStatus("warn", "缺少 API Key");
-      el.apiBanner.textContent = "后端未检测到环境变量 DASHSCOPE_API_KEY，配置后即可使用云端 API，或切换到本地 Ollama 模型。";
+    el.apiBanner.classList.add("hidden");
+    const local = state.provider === "local";
+    if (local && !state.ollamaOnline) {
+      setStatus("warn", "本地服务离线");
+      el.apiBanner.textContent = "未连接到 Ollama。仍可使用离线听写，启动 Ollama 后即可进行本地对话。";
       el.apiBanner.classList.remove("hidden");
+    } else if (needsKey()) {
+      setStatus("warn", "发送时填写密钥");
+    } else {
+      setStatus("ok", local ? "本地已就绪" : "云端已配置");
     }
   }
 
   function switchProvider(pid) {
-    if (!state.providers[pid]) return;
+    if (!state.providers[pid] || state.isBusy) return;
     state.provider = pid;
     localStorage.setItem("yuzhou_provider", pid);
     const prof = state.providers[pid];
-    state.model = prof.model;
-    state.contextBudget = prof.context_budget || (pid === "local" ? 8192 : 32768);
-    delete el.modelInput.dataset.touched;
+    state.model = state.choices[pid] || prof.model;
+    state.contextBudget = prof.context_budget;
     syncSettingsLabels();
     updateReadyBanner();
   }
+
+  const keyBox = byId("sessionKey");
+  function requestKey(model, action) {
+    if (keyDialog.open) return Promise.resolve(false);
+    const id = slot(model);
+    const profile = state.providers[state.provider];
+    byId("keyModel").textContent = model;
+    byId("keyHost").textContent = "接收服务  ·  " + (profile.host || profile.label);
+    byId("keyError").textContent = rejected.has(id) ? "上次认证失败，请检查密钥与模型权限。" : "";
+    byId("keyConfirm").textContent = action;
+    keyBox.value = "";
+    keyDialog.showModal();
+    keyBox.focus();
+    return new Promise(resolve => {
+      let accepted = false;
+      byId("keyForm").onsubmit = event => {
+        event.preventDefault();
+        const value = keyBox.value.trim();
+        if (!/^[!-~]{1,2048}$/.test(value)) {
+          byId("keyError").textContent = "密钥不能为空或含有空格。";
+          return;
+        }
+        keys.set(id, value);
+        rejected.delete(id);
+        accepted = true;
+        keyDialog.close();
+      };
+      keyDialog.addEventListener("close", () => {
+        keyBox.value = "";
+        byId("keyForm").onsubmit = null;
+        updateReadyBanner();
+        resolve(accepted);
+      }, {once: true});
+    });
+  }
+
+  async function modelHeaders(action) {
+    const headers = {"Content-Type": "application/json"};
+    if ((needsKey() || keys.has(slot())) && !isLocalPage()) {
+      el.apiBanner.textContent = "请从本机 Yuzhou 窗口使用临时密钥。";
+      el.apiBanner.classList.remove("hidden");
+      return null;
+    }
+    if (needsKey() && !await requestKey(state.model, action)) return null;
+    if (keys.has(slot())) {
+      headers["X-Yuzhou-Key"] = keys.get(slot());
+      headers["X-Yuzhou-Provider"] = state.provider;
+    }
+    return headers;
+  }
+
+  function refreshAccess() {
+    const name = el.modelInput.value.trim();
+    const temporary = keys.has(slot(name));
+    byId("accessHint").textContent = temporary ? "已使用临时密钥" : needsKey(name) ?
+      "首次发送时填写 API Key" : state.provider === "cloud" ? "已配置环境密钥" : "默认无需密钥";
+    byId("editKey").textContent = temporary ? "更换密钥" : "设置密钥";
+    byId("forgetKey").hidden = !temporary;
+    byId("editKey").disabled = !name || !isLocalPage();
+    for (const button of byId("installedModels").children)
+      button.setAttribute("aria-pressed", String(button.textContent === name));
+  }
+
+  function openModels() {
+    if (state.isBusy) return;
+    syncSettingsLabels();
+    const p = state.providers[state.provider];
+    const local = state.provider === "local";
+    byId("modelService").textContent = (local ? "本地 Ollama" : "云端 API") + "  ·  " + (p.host || p.label);
+    byId("modelError").textContent = "";
+    const options = byId("installedModels");
+    options.replaceChildren();
+    const models = local && state.installed.length ? state.installed : [p.model];
+    for (const model of new Set([state.model, ...models])) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = model;
+      button.onclick = () => { el.modelInput.value = model; refreshAccess(); };
+      options.append(button);
+    }
+    refreshAccess();
+    el.settingsPopover.showModal();
+    el.settingsToggle.setAttribute("aria-expanded", "true");
+  }
+
+  el.settingsToggle.onclick = openModels;
+  el.settingsPopover.onclose = () => el.settingsToggle.setAttribute("aria-expanded", "false");
+  for (const button of document.querySelectorAll(".close-dialog"))
+    button.onclick = () => button.closest("dialog").close();
+  el.modelInput.oninput = refreshAccess;
+  byId("editKey").onclick = async () => {
+    await requestKey(el.modelInput.value.trim(), "仅本窗口使用");
+    refreshAccess();
+  };
+  byId("forgetKey").onclick = () => {
+    keys.delete(slot(el.modelInput.value.trim()));
+    refreshAccess();
+    updateReadyBanner();
+  };
+  byId("modelForm").onsubmit = async event => {
+    event.preventDefault();
+    const model = el.modelInput.value.trim();
+    const provider = state.provider;
+    const btn = event.submitter || byId("modelForm").querySelector(".primary");
+    btn.disabled = true;
+    try {
+      const data = await fetchJson("/api/model-choice", {
+        method: "POST", redirect: "error", mode: "same-origin",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({provider, model})
+      });
+      state.choices = data.model_choices;
+      state.maxSteps = Number(el.maxStepsInput.value);
+      switchProvider(provider);
+      el.settingsPopover.close();
+      el.messageInput.focus();
+    } catch (err) {
+      byId("modelError").textContent = err.message;
+    } finally { btn.disabled = false; }
+  };
+  window.addEventListener("pagehide", () => { keys.clear(); keyBox.value = ""; });
+
 
   function autoResizeInput() {
     el.messageInput.style.height = "auto";
@@ -364,6 +494,31 @@
     return { row, stepsGroup, textBox };
   }
 
+  function renderAnswer(view, item) {
+    if (item.protocol !== "web" || !item.sources?.length) {
+      view.textBox.innerHTML = renderMarkdownLite(item.content);
+      return;
+    }
+    view.row.querySelector(".proto-tag").textContent = "联网搜索";
+    view.textBox.innerHTML = renderMarkdownLite(item.summary);
+    const list = document.createElement("div");
+    list.className = "search-sources";
+    item.sources.forEach((source, i) => {
+      let url;
+      try { url = new URL(source.url); } catch { return; }
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return;
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "[" + (i + 1) + "] " + source.title;
+      const detail = document.createElement("div");
+      detail.textContent = url.hostname + (source.snippet ? " · " + source.snippet : "");
+      list.append(link, detail);
+    });
+    view.textBox.append(list);
+  }
+
   function renderHistory(history) {
     el.messageList.innerHTML = "";
     for (const item of history || []) {
@@ -381,7 +536,7 @@
           view.textBox.classList.add("warn-box");
           view.textBox.textContent = item.content;
         } else {
-          view.textBox.innerHTML = renderMarkdownLite(item.content);
+          renderAnswer(view, item);
         }
         if (item.desktop && item.desktop.type === "plan" && item.desktop.data) {
           view.row.appendChild(createPlanCard(item.desktop.data));
@@ -409,6 +564,8 @@
         }
       }
       state.hasCloudApiKey = Boolean(data.has_api_key);
+      state.choices = data.model_choices || {};
+      state.installed = data.ollama?.models || [];
       state.ollamaOnline = Boolean(data.ollama && data.ollama.online);
       state.chatContextBudget = data.chat_context_budget || state.chatContextBudget;
       state.chatMaxOutputTokens = data.chat_max_output_tokens || state.chatMaxOutputTokens;
@@ -417,15 +574,15 @@
         state.provider = data.default_provider || "local";
       }
       const prof = state.providers[state.provider];
-      if (!el.modelInput.dataset.touched && prof) {
-        state.model = prof.model;
+      if (prof) {
+        state.model = state.choices[state.provider] || prof.model;
         state.contextBudget = prof.context_budget || state.contextBudget;
       }
       if (!el.maxStepsInput.dataset.touched && data.max_steps) state.maxSteps = data.max_steps;
       syncSettingsLabels();
       updateMcpPill(data.mcp);
       updateDesktopStatusDot(data.desktop);
-      el.sandboxBadge.textContent = `MCP · ${state.safeRoot}`;
+      el.sandboxBadge.textContent = "工作区  ·  " + state.safeRoot;
       updateReadyBanner();
     } catch (err) {
       setStatus("err", "后端离线");
@@ -739,13 +896,14 @@
   }
 
   async function runQuickPlan() {
+    const headers = await modelHeaders("确认并规划");
+    if (!headers) return;
     const inst = el.quickPlanInput.value.trim() || "帮我整理一下桌面";
     el.quickPlanBtn.disabled = true;
     el.quickPlanBtn.textContent = "规划中…";
     try {
       const plan = await fetchJson("/api/desktop/plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: "POST", redirect: "error", headers,
         body: JSON.stringify({
           instruction: inst,
           provider: state.provider,
@@ -901,7 +1059,15 @@
     el.messageInput.focus();
   }
 
-  async function streamChat(message) {
+  async function streamChat(message, fromDraft = false) {
+    if (state.isBusy || keyDialog.open) return;
+    const headers = await modelHeaders("确认并发送");
+    if (!headers || state.isBusy) return;
+    if (fromDraft) {
+      el.messageInput.value = "";
+      el.messageInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    let authFailure = false;
     const mode = state.mode;
     appendUserMessage(message);
     const view = createAssistantMessage({ model: state.model });
@@ -920,8 +1086,7 @@
     setBusy(true);
     try {
       const response = await fetch(apiUrl("/api/chat/stream"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: "POST", redirect: "error", headers,
         body: JSON.stringify({
           session_id: state.sessionId,
           message,
@@ -942,7 +1107,10 @@
       let buffer = "";
 
       const handleEvent = (eventName, payload) => {
-        if (eventName === "step_start") {
+        if (eventName === "web_search") {
+          view.row.querySelector(".proto-tag").textContent = "联网搜索";
+          statusText.textContent = payload.phase === "searching" ? "正在搜索 DuckDuckGo…" : "找到 " + payload.count + " 条结果，正在整理摘要…";
+        } else if (eventName === "step_start") {
           if (mode === "agent") {
             statusText.textContent = `第 ${payload.step} / ${payload.max_steps} 步处理中…`;
           }
@@ -963,13 +1131,14 @@
             view.textBox.classList.add("warn-box");
             view.textBox.textContent = payload.content || "";
           } else {
-            view.textBox.innerHTML = renderMarkdownLite(payload.content || "");
+            renderAnswer(view, payload);
           }
           scrollToBottom();
         } else if (eventName === "error") {
           receivedFinal = true;
           view.textBox.classList.add("error-box");
           view.textBox.textContent = payload.error || "执行失败";
+          authFailure = /认证失败 \[(401|403)\]/.test(payload.error || "");
           scrollToBottom();
         } else if (eventName === "desktop_plan") {
           view.row.appendChild(createPlanCard(payload));
@@ -1018,6 +1187,16 @@
       view.textBox.textContent = err.message || "发送失败";
     } finally {
       setBusy(false);
+      if (authFailure) {
+        keys.delete(slot());
+        rejected.add(slot());
+        updateReadyBanner();
+        if (fromDraft && !mutatedFiles && stepCards.size === 0 && !el.messageInput.value) {
+          el.messageInput.value = message;
+          el.messageInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (isLocalPage()) await requestKey(state.model, "更新密钥");
+      }
       el.messageInput.focus();
       scrollToBottom();
     }
@@ -1128,16 +1307,28 @@
     if (open) loadDirectory(state.currentDir);
   }
 
+  const webPrefix = /^\s*(?:\/search(?=$|[\s:：])|(?:请(?:你)?|帮我|请帮我)?(?:联网搜索|联网查一下|联网搜一下|上网搜一下|上网搜索|搜索网页|网上查一下))[\s:：]*/i;
+  function syncWebButton() {
+    const active = webPrefix.test(el.messageInput.value);
+    el.webButton.setAttribute("aria-pressed", String(active));
+    el.webNote.classList.toggle("hidden", !active);
+    el.webButton.title = active ? "取消本次联网搜索" : "添加 /search 前缀，发送后仅将本次关键词交给 DuckDuckGo";
+  }
+  el.webButton.addEventListener("click", () => {
+    const value = el.messageInput.value;
+    el.messageInput.value = webPrefix.test(value) ? value.replace(webPrefix, "") : "/search " + value.trimStart();
+    syncWebButton();
+    autoResizeInput();
+    el.messageInput.focus();
+  });
+  el.messageInput.addEventListener("input", syncWebButton);
+
   el.chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     if (state.isBusy) return;
     const text = el.messageInput.value.trim();
     if (!text) return;
-    el.messageInput.value = "";
-    autoResizeInput();
-    el.settingsPopover.classList.add("hidden");
-    el.settingsToggle.setAttribute("aria-expanded", "false");
-    streamChat(text);
+    streamChat(text, true);
   });
 
   el.messageInput.addEventListener("input", autoResizeInput);
@@ -1238,18 +1429,6 @@
   el.quickPlanBtn.addEventListener("click", runQuickPlan);
   el.desktopUndoBtn.addEventListener("click", () => handleDesktopUndo(null));
 
-  el.settingsToggle.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const open = el.settingsPopover.classList.toggle("hidden") === false;
-    el.settingsToggle.setAttribute("aria-expanded", String(open));
-  });
-
-  el.settingsPopover.addEventListener("click", (e) => e.stopPropagation());
-  document.addEventListener("click", () => {
-    el.settingsPopover.classList.add("hidden");
-    el.settingsToggle.setAttribute("aria-expanded", "false");
-  });
-
   if (el.providerSwitch) {
     el.providerSwitch.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchProvider(btn.dataset.provider));
@@ -1264,33 +1443,17 @@
     });
   });
 
-  el.modelInput.addEventListener("input", () => {
-    el.modelInput.dataset.touched = "1";
-    const val = el.modelInput.value.trim();
-    if (val) state.model = val;
-    el.activeModelLabel.textContent = state.model;
-  });
-
-  el.maxStepsInput.addEventListener("input", () => {
-    el.maxStepsInput.dataset.touched = "1";
-    const num = parseInt(el.maxStepsInput.value, 10);
-    if (!Number.isNaN(num)) {
-      state.maxSteps = Math.max(1, Math.min(30, num));
-      el.activeStepsLabel.textContent = `最多 ${state.maxSteps} 步`;
-    }
-  });
-
   el.closePreviewBtn.addEventListener("click", () => el.previewModal.classList.add("hidden"));
   el.previewModal.addEventListener("click", (e) => {
     if (e.target === el.previewModal) el.previewModal.classList.add("hidden");
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
       el.previewModal.classList.add("hidden");
       el.mcpModal.classList.add("hidden");
       el.desktopModal.classList.add("hidden");
-      el.settingsPopover.classList.add("hidden");
+      el.settingsPopover.close();
       el.settingsToggle.setAttribute("aria-expanded", "false");
     }
   });

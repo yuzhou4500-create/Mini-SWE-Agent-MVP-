@@ -9,6 +9,8 @@ import sqlite3
 import threading
 import uuid
 
+from .session_engine import SessionEngine
+
 
 def _encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
@@ -65,6 +67,13 @@ class MemoryStore:
             );
         """)
 
+        self.engine = SessionEngine(self._db)
+
+    def prepare_context(self, session_id, mode, prompt, question, counter, **kwargs):
+        with self._lock:
+            self.engine.counter = counter
+            return self.engine.prepare(mode, session_id, prompt, question, **kwargs)
+
     @contextmanager
     def _transaction(self):
         with self._lock, self._db:
@@ -72,6 +81,7 @@ class MemoryStore:
 
     def close(self):
         with self._lock:
+            self.engine.clear_cache()
             self._db.close()
 
     def sessions(self):
@@ -85,6 +95,7 @@ class MemoryStore:
 
     def clear_session(self, session_id, metadata=None):
         with self._transaction() as db:
+            self.engine.clear_cache()
             if metadata is None:
                 db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
             else:
@@ -106,6 +117,8 @@ class MemoryStore:
             """, (_encode(entry), entry["content"], entry["status"], turn_id))
             db.execute("UPDATE sessions SET metadata = ? WHERE id = ?",
                        (_encode(metadata), metadata["session_id"]))
+
+            self.engine.capture(db.execute("SELECT * FROM turns WHERE id=?", (turn_id,)).fetchone())
 
     def record_model(self, turn_id, step, response):
         with self._transaction() as db:
@@ -153,7 +166,7 @@ class MemoryStore:
         if not terms:
             return []
         matches = " + ".join("(instr(lower(question || ' ' || answer), ?) > 0)" for _ in terms)
-        archive_filter = "AND capsule IS NOT NULL" if archived_only else ""
+        archive_filter = "AND capsule IS NOT NULL AND status='completed'" if archived_only else ""
         with self._transaction() as db:
             return db.execute(f"""
                 SELECT id, substr(question, 1, 460) AS question, substr(answer, 1, 640) AS answer,
@@ -167,7 +180,7 @@ class MemoryStore:
         with self._transaction() as db:
             return db.execute("""
                 SELECT id, capsule FROM turns WHERE session_id = ? AND mode = 'agent'
-                AND capsule IS NOT NULL ORDER BY seq DESC LIMIT ?
+                AND status = 'completed' AND capsule IS NOT NULL ORDER BY seq DESC LIMIT ?
             """, (session_id, limit)).fetchall()
 
     def previous_task(self, session_id, current_id):

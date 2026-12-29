@@ -1,6 +1,6 @@
 [project]
 name = "yuzhou-agent"
-version = "0.2.0"
+version = "0.4.0"
 description = "Yuzhou Agent — minimalist local file agent powered by MCP (stdio JSON-RPC 2.0) with decoupled web UI and desktop launcher."
 readme = "Readme.txt"
 requires-python = ">=3.10"

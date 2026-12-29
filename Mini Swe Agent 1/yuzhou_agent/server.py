@@ -34,7 +34,6 @@ from yuzhou_agent.config import (
     VERSION,
     check_ollama_status,
     get_provider_config,
-    get_provider_profiles,
 )
 from yuzhou_agent.desktop_manager import (
     DesktopManager,
@@ -44,6 +43,7 @@ from yuzhou_agent.desktop_manager import (
 from yuzhou_agent.mcp_client import MCPToolHub
 from yuzhou_agent.safe_fs import safe_list_entries, safe_read_file
 from yuzhou_agent.security import resolve_safe_path
+from yuzhou_agent import murmur, model_access
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 SESSION_ITEM_RE = re.compile(r"^/api/sessions/([A-Za-z0-9_-]{1,64})$")
@@ -73,9 +73,12 @@ class AppState:
         self.desktop = desktop_manager or DesktopManager()
         self.llm_fn = llm_fn
         self.frontend_dir = frontend_dir.resolve()
+        self.voice = murmur.Dictation()
+        self.choices = model_access.ModelChoices(memory_path)
 
     def close(self) -> None:
         try:
+            self.voice.close()
             self.sessions.close()
         finally:
             self.mcp_hub.close_all()
@@ -276,7 +279,8 @@ def make_handler(state: AppState):
             if path == "/api/providers":
                 self._send_json(HTTPStatus.OK, {
                     "default_provider": DEFAULT_PROVIDER,
-                    "providers": list(get_provider_profiles().values()),
+                    "providers": model_access.public_profiles(),
+                    "model_choices": state.choices.read(),
                     "has_cloud_api_key": has_api_key(),
                     "ollama": check_ollama_status(),
                 })
@@ -289,8 +293,11 @@ def make_handler(state: AppState):
                     "status": "ok",
                     "app_name": APP_NAME,
                     "version": VERSION,
+                    "context_engine": "Mini Context v2",
+                    "web_search": "DuckDuckGo",
                     "default_provider": DEFAULT_PROVIDER,
-                    "providers": list(get_provider_profiles().values()),
+                    "providers": model_access.public_profiles(),
+                    "model_choices": state.choices.read(),
                     "ollama": ollama,
                     "model": default_prof["model"],
                     "context_budget": default_prof["context_budget"],
@@ -400,11 +407,53 @@ def make_handler(state: AppState):
 
             self._serve_static(path)
 
+        def reject_post(self, status, reason):
+            # Closing with unread bytes can reset the connection on Windows before
+            # Edge receives the error. Drain only bounded, unambiguous requests.
+            self.close_connection = True
+            size = self.headers.get("Content-Length", "")
+            if not self.headers.get("Transfer-Encoding") and re.fullmatch("[0-9]{1,5}", size):
+                self.connection.settimeout(2)
+                try:
+                    self.rfile.read(int(size))
+                except OSError:
+                    pass
+            self._send_json(status, {"error": reason})
+
         def do_POST(self) -> None:  # noqa: N802
+            path = urlparse(self.path).path
+            key = self.headers.get("X-Yuzhou-Key")
+            target = self.headers.get("X-Yuzhou-Provider")
+            if key is not None or path == "/api/model-choice":
+                if not model_access.local_request(self):
+                    return self.reject_post(403, "仅允许本机同源窗口设置模型和密钥。")
+            if key is not None:
+                if (path not in ("/api/chat", "/api/chat/stream", "/api/desktop/plan")
+                        or target not in ("local", "cloud") or not re.fullmatch(r"[!-~]{1,2048}", key)):
+                    return self.reject_post(400, "密钥格式或调用目标无效。")
+            token = model_access.credential.set((target, key))
+            try:
+                return self._post()
+            finally:
+                model_access.credential.reset(token)
+
+        def _post(self) -> None:
             parsed = urlparse(self.path)
             path = parsed.path
             if not self._allow_session_request(path):
                 return
+
+            if path == "/api/model-choice":
+                try:
+                    settings = self._read_json_body()
+                    choices = state.choices.save(settings.get("provider"), settings.get("model"))
+                    return self._send_json(200, {"model_choices": choices})
+                except ValueError as exc:
+                    return self._send_json(400, {"error": str(exc)})
+                except OSError:
+                    return self._send_json(500, {"error": "无法写入本地模型设置。"})
+            if path == "/api/murmur":
+                return murmur.handle(self, state.voice)
 
             if path == "/api/memory/preferences":
                 try:

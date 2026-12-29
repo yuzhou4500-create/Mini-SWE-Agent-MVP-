@@ -1,0 +1,15 @@
+#voiceBtn { font: 12px var(--font-sans); padding: 5px 9px; white-space: nowrap; }
+#voiceBtn[aria-pressed=true] { color: var(--err); background: var(--err-soft); border-color: #e1b9b8; }
+#voiceBtn[aria-pressed=false] .voice-stop, #voiceBtn[aria-pressed=true] .voice-mic { display: none; }
+#voiceBtn:disabled { opacity: .5; cursor: default; }
+#voicePanel { display: flex; align-items: center; gap: 10px; padding: 7px 10px; margin-bottom: 8px;
+  background: var(--ok-soft); color: var(--ok); border-radius: 7px; font-size: 12px; }
+#voicePanel[data-error=true] { color: var(--err); background: var(--err-soft); }
+#voiceClock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#voicePreview { flex: 1; overflow-wrap: anywhere; max-height: 64px; overflow-y: auto; }
+#voiceCancel { background: transparent; cursor: pointer; border: none; color: inherit; white-space: nowrap; padding: 3px; }
+#voiceCancel:hover { text-decoration: underline; }
+@media(max-width: 520px) {
+  .composer-actions { gap: 6px; }
+  #voiceLabel { display: none; }
+}

@@ -1,7 +1,7 @@
 """构建 Yuzhou Agent 原生 Windows 桌面端封装产物（零第三方依赖）。
 
 生成内容：
-1. yuzhou_agent/assets/yuzhou_agent.ico（多分辨率简约几何图标，纯标准库生成）
+1. yuzhou_agent/assets/yuzhou_agent.ico（多分辨率轨道图标，纯标准库生成）
 2. dist/Yuzhou Agent.exe（无控制台窗口原生 Windows 启动器，由系统 csc.exe 编译）
 3. Windows 桌面快捷方式：Desktop\\Yuzhou Agent.lnk
 """
@@ -24,15 +24,6 @@ EXE_PATH = DIST_DIR / "Yuzhou Agent.exe"
 CS_PATH = Path(__file__).resolve().parent / "YuzhouLauncher.cs"
 
 
-def _dist_to_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
-    vx, vy = bx - ax, by - ay
-    wx, wy = px - ax, py - ay
-    denom = vx * vx + vy * vy
-    t = 0.0 if denom == 0 else max(0.0, min(1.0, (wx * vx + wy * vy) / denom))
-    cx, cy = ax + t * vx, ay + t * vy
-    return math.hypot(px - cx, py - cy)
-
-
 def _signed_round_rect(px: float, py: float, half: float, radius: float) -> float:
     qx = abs(px) - (half - radius)
     qy = abs(py) - (half - radius)
@@ -45,20 +36,11 @@ def _png_chunk(tag: bytes, data: bytes) -> bytes:
 
 
 def _render_icon_png(size: int) -> bytes:
-    """用抗锯齿 SDF 绘制简约终端图标（深炭圆角方块 + 暖白 >_ 符号）。"""
-    bg_rgb = (28, 27, 24)       # #1C1B18
-    fg_rgb = (250, 249, 247)    # #FAF9F7
-    stroke = size * 0.048
-    half = size * 0.44
-    radius = size * 0.14
-    aa = 1.0
-
-    # normalized >_ coordinates relative to center
-    p1 = (-0.19 * size, -0.14 * size)
-    p2 = (-0.01 * size, 0.0)
-    p3 = (-0.19 * size, 0.14 * size)
-    u1 = (0.04 * size, 0.15 * size)
-    u2 = (0.21 * size, 0.15 * size)
+    """Yuzhou orbital mark."""
+    bg_rgb = (9, 107, 87)
+    fg_rgb = (241, 255, 249)
+    half, radius, aa = size * .47, size * .27, 1.
+    co, si = math.cos(.646), math.sin(.646)
 
     raw_rows = bytearray()
     center = (size - 1) / 2.0
@@ -73,11 +55,14 @@ def _render_icon_png(size: int) -> bytes:
                 raw_rows.extend((0, 0, 0, 0))
                 continue
 
-            d_glyph = min(
-                _dist_to_segment(px, py, p1[0], p1[1], p2[0], p2[1]),
-                _dist_to_segment(px, py, p2[0], p2[1], p3[0], p3[1]),
-                _dist_to_segment(px, py, u1[0], u1[1], u2[0], u2[1]),
-            ) - stroke
+            u, v = abs(px), abs(py)
+            d_glyph = math.hypot(px, py) - .055 * size
+            for sign in (1, -1):
+                a = (u*co + sign*v*si) / (.34 * size)
+                b = (v*co - sign*u*si) / (.14 * size)
+                slope = math.hypot(a/.34, b/.14)
+                edge = abs(a*a+b*b-1) / max(2*slope, .01)
+                d_glyph = min(d_glyph, (edge-.024)*size)
             fg_mix = max(0.0, min(1.0, 0.5 - d_glyph / aa))
 
             r = int(round(bg_rgb[0] * (1.0 - fg_mix) + fg_rgb[0] * fg_mix))
@@ -120,9 +105,7 @@ def _find_csc() -> Path:
     raise RuntimeError("未找到系统 .NET csc.exe 编译器")
 
 
-def _generate_launcher_cs(pythonw_path: str, project_root: str) -> str:
-    py_escaped = pythonw_path.replace("\\", "\\\\").replace('"', '\\"')
-    root_escaped = project_root.replace("\\", "\\\\").replace('"', '\\"')
+def _generate_launcher_cs() -> str:
     return f"""using System;
 using System.Diagnostics;
 using System.IO;
@@ -132,9 +115,6 @@ namespace YuzhouAgentLauncher
 {{
     static class Program
     {{
-        private const string BuildPythonW = "{py_escaped}";
-        private const string BuildProjectRoot = "{root_escaped}";
-
         private static string ResolveProjectRoot()
         {{
             string exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
@@ -143,15 +123,17 @@ namespace YuzhouAgentLauncher
             DirectoryInfo parent = Directory.GetParent(exeDir);
             if (parent != null && Directory.Exists(Path.Combine(parent.FullName, "yuzhou_agent")))
                 return parent.FullName;
-            if (Directory.Exists(Path.Combine(BuildProjectRoot, "yuzhou_agent")))
-                return BuildProjectRoot;
             return null;
         }}
 
         private static string ResolvePythonW()
         {{
-            if (File.Exists(BuildPythonW))
-                return BuildPythonW;
+            string root = ResolveProjectRoot();
+            string bundled = Path.Combine(root, "runtime", "pythonw.exe");
+            if (File.Exists(bundled)) return bundled;
+            string system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Python", "pythoncore-3.15-64", "pythonw.exe");
+            if (File.Exists(system)) return system;
             string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (string part in pathEnv.Split(Path.PathSeparator))
             {{
@@ -166,7 +148,7 @@ namespace YuzhouAgentLauncher
         }}
 
         [STAThread]
-        static int Main()
+        static int Main(string[] args)
         {{
             try
             {{
@@ -196,10 +178,30 @@ namespace YuzhouAgentLauncher
 
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = pythonw;
-                psi.Arguments = "-m yuzhou_agent desktop";
+                psi.Arguments = "-B -X utf8 -m yuzhou_agent desktop";
                 psi.WorkingDirectory = root;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
+                if (String.IsNullOrEmpty(Environment.GetEnvironmentVariable("YUZHOU_SAFE_ROOT"))
+                    && !Directory.Exists(@"D:\\FileOrganizerTest"))
+                {{
+                    string workspace = Path.Combine(root, "Workspace");
+                    Directory.CreateDirectory(workspace);
+                    psi.EnvironmentVariables["YUZHOU_SAFE_ROOT"] = workspace;
+                }}
+                if (args.Length == 1 && args[0] == "--self-test")
+                {{
+                    string temp = Path.Combine(Path.GetTempPath(), "YuzhouCheck-" + Guid.NewGuid().ToString("N"));
+                    psi.EnvironmentVariables["LOCALAPPDATA"] = temp;
+                    psi.EnvironmentVariables["YUZHOU_DESKTOP_DATA_DIR"] = temp;
+                    psi.EnvironmentVariables["YUZHOU_CONTEXT_DB"] = Path.Combine(temp, "test.sqlite3");
+                    psi.Arguments += " --no-browser";
+                    using (Process check = Process.Start(psi))
+                    {{
+                        check.WaitForExit();
+                        return check.ExitCode;
+                    }}
+                }}
 
                 Process.Start(psi);
                 return 0;
@@ -222,11 +224,7 @@ namespace YuzhouAgentLauncher
 
 def build_exe() -> Path:
     DIST_DIR.mkdir(parents=True, exist_ok=True)
-    py_exe = Path(sys.executable)
-    pythonw = py_exe.with_name("pythonw.exe")
-    pythonw_str = str(pythonw if pythonw.is_file() else py_exe)
-
-    CS_PATH.write_text(_generate_launcher_cs(pythonw_str, str(PROJECT_ROOT)), encoding="utf-8")
+    CS_PATH.write_text(_generate_launcher_cs(), encoding="utf-8")
     csc = _find_csc()
     cmd = [
         str(csc),

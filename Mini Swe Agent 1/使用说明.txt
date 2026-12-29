@@ -1,0 +1,42 @@
+Yuzhou Agent 0.4.0 · Windows x64
+==================================
+
+使用
+  本机已安装时，保存草稿，关闭所有旧窗口，再双击原桌面快捷方式即可。
+  使用独立包时，先完整解压到可写目录，再双击包内的 Yuzhou Agent.exe。
+  运行包自带 Python 和普通话离线模型。请保留 runtime、yuzhou_agent 目录和启动器的相对位置。
+  需要 Windows x64、.NET Framework 4.8，以及 Edge 或 Chrome。此本地构建未经代码签名。
+  启动器跟随现有 Yuzhou 桌面版，使用同一用户目录保存会话。启动器自检可使用参数 --self-test。
+
+模型
+  1. 选择输入框下方的「本地」或「云端」，再点击当前模型名。
+  2. 可以点击已检测到的 Ollama 模型，也可以直接填写服务端模型 ID，点击「使用模型」。
+  3. 本地和云端分别保存最近一次选择，重启后继续可用。密钥不会写入模型设置。
+  4. 云端沿用当前配置的服务，默认是阿里云百炼。请填写该服务实际支持的模型 ID。
+     模型名不决定服务地址。若要更改兼容接口，可在启动前配置 DASHSCOPE_BASE_URL。
+     使用 HTTPS 的兼容接口，必须支持 /chat/completions。请核对密钥窗口中显示的服务主机。
+  5. 默认本地服务无需密钥。使用需要密钥的本地代理，可在模型设置中选择「设置密钥」。
+     云端未配置环境密钥时，首次发送弹出 API Key 窗口，确认后继续本次请求，取消保留草稿。
+     临时密钥按窗口、模型来源和名称分别保存在内存中。可点击「忘记密钥」，刷新或关闭后也会清除。
+     如果已设置 DASHSCOPE_API_KEY，云端默认沿用该环境配置。「忘记密钥」只清除手动输入的临时值。
+     如认证被拒绝，请更新密钥并确认后自行重新发送，避免自动重复执行可能修改文件的指令。
+
+语音
+  点击「语音输入」开始和结束，或在窗口内按住 F8 说话，松开转写。Esc 取消。
+  首次使用请允许麦克风访问。每段最多 90 秒，结果先写入输入框。模型选择只影响对话，不改变听写引擎。
+  本机转写无需网络、账号或 Ollama。离线对话需另有运行中的 Ollama 及已下载的对话模型。
+  本包不包含对话模型。选择云端或主动联网搜索时，发送的文字将由相应服务处理。
+
+目录
+  数据目录为 %LOCALAPPDATA%\YuzhouAgent，模型选择记录在 model_choices.json。
+  沿用现有工作区 D:\FileOrganizerTest。可配置 YUZHOU_SAFE_ROOT。该默认目录不存在且未配置时，
+  桌面启动器会在程序目录建立 Workspace。请勿把 API Key 写入工作区内的聊天、文本或模型名称。
+  源码在 yuzhou_agent 和 packaging 中，测试在 tests 中。重新构建使用 Windows x64 CPython 3.15。
+  python packaging\build_desktop.py --no-shortcut
+  python packaging\portable.py
+
+上游及许可
+  语音适配源自 https://github.com/joyehuang/murmur ，上游版本 6a72b4e08022479f115220f63bdadca98841bbb4。
+  Murmur 语音模块遵循 GPL v3。保留片段拼接与空白处理，采用 Web Audio 和独立本地推理进程。
+  中文 Zipformer Small CTC INT8 2025-04-01，sherpa-onnx 2.0.4 和 ONNX Runtime 1.28.2。
+  声明与许可见 yuzhou_agent\murmur\licenses 和 runtime\LICENSE.txt。

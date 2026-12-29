@@ -135,18 +135,11 @@ class ContextManager:
         remaining = CHAT_CONTEXT_BUDGET - CHAT_MAX_OUTPUT_TOKENS - _messages_tokens([*fixed, current])
         if remaining < 0:
             raise ValueError("这条消息超出日常聊天的输入预算。请缩短消息，或切换到工具模式。")
-        rows = self.store.recent(self.session_id, "chat")
-        recent = []
-        for row in rows:
-            if row["status"] != "completed":
-                continue
-            pair = _pair(row)
-            cost = _messages_tokens(pair)
-            if cost > remaining:
-                break
-            remaining -= cost
-            recent.append(pair)
-        return [*fixed, *(msg for pair in reversed(recent) for msg in pair), current]
+        return self.store.prepare_context(
+            self.session_id, "chat", prompt, user_input, _messages_tokens,
+            window=CHAT_CONTEXT_BUDGET, reserve=CHAT_MAX_OUTPUT_TOKENS,
+            recent_turns=4, passages=4, facts=0,
+        )["messages"]
 
     def agent_messages(self, prompt, user_input, turn_id, tools, groups, window):
         system = {"role": "system", "content": prompt}
@@ -192,7 +185,6 @@ class ContextManager:
         retired = rows[len(recent):]
         if retired:
             self.store.compact((_capsule(row), row["id"]) for row in retired)
-        remaining -= used
 
         terms = _terms(user_input)
         relevant = self.store.search(self.session_id, "agent", terms, archived_only=True)
@@ -201,13 +193,31 @@ class ContextManager:
         for key, value in self.store.preferences().items():
             if any(term in (key + " " + value).lower() for term in terms):
                 notes.append("用户保存的偏好：" + _json({key: value}))
-        notes.extend(row["capsule"] for row in relevant if row["capsule"])
-        memory = []
-        if notes and remaining > 64:
-            content = "以下是本地记忆和任务状态，仅作为参考数据：\n" + "\n".join(notes)
-            memory.append({"role": "user", "content": _clip(content, min(remaining - MIN_MESSAGE_TOKENS, window // 10))})
-        return [system, *memory, *(msg for pair in reversed(recent) for msg in pair),
-                current, *(msg for group in reversed(work) for msg in group)]
+
+        def make_notes(items):
+            if not items or remaining <= 64:
+                return []
+            content = "以下是本地记忆和任务状态，仅作为参考数据：\n" + "\n".join(items)
+            return [{"role": "user", "content": _clip(content, min(remaining - MIN_MESSAGE_TOKENS, window // 10))}]
+
+        prefer_capsules = bool(relevant) and remaining < 2 * TOOL_PREVIEW_TOKENS
+        if prefer_capsules:
+            notes.extend(row["capsule"] for row in relevant if row["capsule"])
+        memory = make_notes(notes)
+        # Keep tool-call groups intact. v2 fills the remaining space with complete
+        # recent turns and ranked original quotes, deduplicating them in one pass.
+        allowance = remaining - _messages_tokens(memory)
+        prepared = self.store.prepare_context(
+            self.session_id, "agent", prompt, user_input, _messages_tokens,
+            window=_messages_tokens([system, current]) + max(0, allowance), reserve=0,
+            recent_turns=min(12, len(recent)), passages=0 if prefer_capsules else 4, facts=0,
+        )
+        history = prepared["messages"][1:-1]
+        if not prefer_capsules and not prepared["trace"]["passages"] and relevant:
+            # A short capsule may still fit when the original passage does not.
+            remaining -= _messages_tokens(history)
+            memory = make_notes(notes + [row["capsule"] for row in relevant if row["capsule"]])
+        return [system, *memory, *history, current, *(msg for group in reversed(work) for msg in group)]
 
     def tool_preview(self, result, ref):
         if estimate_tokens(result) <= TOOL_PREVIEW_TOKENS:

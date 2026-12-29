@@ -1,0 +1,10 @@
+﻿__pycache__/
+*.py[cod]
+.env
+.vscode/
+.vs/
+dist/
+packaging/*.cs
+yuzhou_agent/murmur/model.int8.onnx
+yuzhou_agent/murmur/sherpa_onnx/lib/*.dll
+yuzhou_agent/murmur/sherpa_onnx/lib/*.pyd

@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 
 APP_NAME = "Yuzhou Agent"
 PACKAGE_NAME = "yuzhou-agent"
-VERSION = "0.2.0"
+VERSION = "0.4.0"
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = PACKAGE_ROOT.parent
@@ -33,7 +33,7 @@ DEFAULT_BASE_URL = os.environ.get(
 DEFAULT_MODEL_NAME = os.environ.get("DASHSCOPE_MODEL", "qwen4-max")
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
-OLLAMA_MODEL_NAME = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b-q8_0")
+OLLAMA_MODEL_NAME = os.environ.get("OLLAMA_MODEL", "yuzhou-qwen35:4b-zh-v4")
 OLLAMA_API_KEY = os.environ.get("OLLAMA_API_KEY", "ollama")
 OLLAMA_CONTEXT_BUDGET = int(os.environ.get("OLLAMA_CONTEXT_BUDGET", "8192"))
 CLOUD_CONTEXT_BUDGET = int(os.environ.get("CLOUD_CONTEXT_BUDGET", "32768"))

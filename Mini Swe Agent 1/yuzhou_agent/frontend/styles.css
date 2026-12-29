@@ -1467,3 +1467,14 @@ textarea {
     z-index: 40;
   }
 }
+
+/* One-shot web searches and source citations */
+.composer-meta, .composer-footer { flex-wrap: wrap; }
+.composer-actions { margin-left: auto; }
+.web-btn { font: inherit; font-size: 12px; padding: 5px 9px; white-space: nowrap; }
+.web-btn[aria-pressed="true"] { background: #e2f0eb; color: #195b48; border-color: #a5caba; }
+.web-note { font-size: 12px; color: #28644f; margin-bottom: 8px; }
+.search-sources { margin-top: 14px; border-top: 1px solid var(--border); }
+.search-sources a { display: block; margin: 10px 0 2px; color: #216451; font-weight: 600; text-decoration: none; }
+.search-sources a:hover { text-decoration: underline; }
+.search-sources div { font-size: 12px; line-height: 1.55; color: var(--ink-secondary); }

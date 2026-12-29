@@ -6,6 +6,8 @@
   <title>Yuzhou Agent</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="murmur.css" />
+  <link rel="stylesheet" href="studio.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -13,10 +15,11 @@
     <header class="topbar">
       <div class="topbar-left">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M5.5 6.25L7.75 8L5.5 9.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M9 10H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="3.8" stroke-linecap="round">
+              <ellipse cx="32" cy="32" rx="27" ry="11" transform="rotate(-37 32 32)"/>
+              <ellipse cx="32" cy="32" rx="27" ry="11" transform="rotate(37 32 32)"/>
+            </g><circle cx="32" cy="32" r="4.7" fill="currentColor"/>
           </svg>
         </span>
         <span class="brand-title">Yuzhou Agent</span>
@@ -40,10 +43,10 @@
           <span>新对话</span>
         </button>
         <button class="ghost-btn" id="clearSessionBtn" type="button" title="清空当前对话记忆">
-          <span>清空</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>清空</span>
         </button>
         <button class="ghost-btn" id="desktopBtn" type="button" title="AI 智能桌面管家">
-          <span class="status-dot" id="desktopDot"></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4M7 21h10"/></svg><span class="status-dot" id="desktopDot"></span>
           <span>桌面管家</span>
         </button>
         <button class="ghost-btn" id="toggleFilesBtn" type="button" aria-expanded="false" aria-controls="filesDrawer">
@@ -62,27 +65,34 @@
           <div class="chat-container">
             <!-- 空状态引导 -->
             <section class="empty-state" id="emptyState">
-              <div class="empty-badge" id="sandboxBadge">MCP · D:\FileOrganizerTest</div>
-              <h1 class="empty-title">Yuzhou Agent</h1>
-              <p class="empty-subtitle" id="emptySubtitle">
-                基于 MCP（stdio JSON-RPC 2.0）协议动态发现并调用受限工作区工具。所有步骤实时可追踪。
-              </p>
-              <div class="starter-list" id="toolStarters">
+              <div class="hero-orbit" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="3.8" stroke-linecap="round">
+              <ellipse cx="32" cy="32" rx="27" ry="11" transform="rotate(-37 32 32)"/>
+              <ellipse cx="32" cy="32" rx="27" ry="11" transform="rotate(37 32 32)"/>
+            </g><circle cx="32" cy="32" r="4.7" fill="currentColor"/>
+          </svg></div>
+              <h1 class="empty-title">今天想做点什么？</h1>
+              <p class="empty-subtitle" id="emptySubtitle">输入任务，或按住 F8 说出你的想法</p>
+              <div id="toolStarters">
+                <div class="starter-list">
                 <button class="starter-chip" type="button" data-prompt="帮我整理一下桌面。">
-                  帮我整理桌面
-                </button>
-                <button class="starter-chip" type="button" data-prompt="只整理桌面上的 PDF 文件。">
-                  只整理 PDF
+                  <span class="task-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Zm0 2h18M8 15h4"/></svg></span>
+                  <strong>整理桌面</strong><small>按文件类型归类，先预览方案</small>
                 </button>
                 <button class="starter-chip" type="button" data-prompt="找出与 AI Agent 开发相关的文件。">
-                  查找 Agent 文件
-                </button>
-                <button class="starter-chip" type="button" data-prompt="撤销上一次桌面整理。">
-                  撤销上次整理
+                  <span class="task-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10h6m-3-3v6"/></svg></span>
+                  <strong>查找文件</strong><small>寻找与 AI Agent 相关的资料</small>
                 </button>
                 <button class="starter-chip" type="button" data-prompt="列出工作区根目录下的所有文件和文件夹">
-                  列出工作区文件
+                  <span class="task-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg></span>
+                  <strong>浏览工作区</strong><small>列出根目录的文件和文件夹</small>
                 </button>
+                </div>
+                <div class="quick-links">
+                  <button class="starter-chip" type="button" data-prompt="只整理桌面上的 PDF 文件。">只整理 PDF</button>
+                  <span>·</span>
+                  <button class="starter-chip" type="button" data-prompt="撤销上一次桌面整理。">撤销上次整理</button>
+                </div>
               </div>
             </section>
 
@@ -96,10 +106,16 @@
           <div class="composer-wrap">
             <div class="composer-banner hidden" id="apiBanner"></div>
             <form class="composer-card" id="chatForm">
+              <div class="web-note hidden" id="webNote">仅将本次关键词发送给 DuckDuckGo，请勿输入私密信息。</div>
+              <div id="voicePanel" class="hidden" role="status">
+                <span id="voiceClock" aria-live="off"></span>
+                <span id="voicePreview"></span>
+                <button id="voiceCancel" type="button">取消 Esc</button>
+              </div>
               <textarea
                 id="messageInput"
                 rows="1"
-                placeholder="输入指令，例如：查看 move_test 目录里有哪些文件…"
+                placeholder="描述任务，或按住 F8 说话…"
                 aria-label="输入指令"
               ></textarea>
               <div class="composer-footer">
@@ -112,28 +128,28 @@
                     <button type="button" class="seg-btn active" data-provider="local">本地</button>
                     <button type="button" class="seg-btn" data-provider="cloud">云端</button>
                   </div>
-                  <button class="meta-chip" id="settingsToggle" type="button" aria-expanded="false">
-                    <span id="activeModelLabel">qwen3.5:4b-q8_0</span>
-                    <span class="meta-sep">·</span>
-                    <span id="activeStepsLabel">最多 10 步</span>
+                  <button class="meta-chip" id="settingsToggle" type="button" aria-expanded="false" aria-haspopup="dialog" title="选择或自定义模型">
+                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 18 6.5 10 11 2 6.5Z M2 10l8 4.5 8-4.5M2 13.5l8 4.5 8-4.5"/></svg>
+                    <span id="activeModelLabel">选择模型</span>
+                    <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" fill="none" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
                   </button>
-                  <div class="settings-popover hidden" id="settingsPopover" role="dialog" aria-label="运行参数">
-                    <label class="field">
-                      <span>模型名称</span>
-                      <input type="text" id="modelInput" placeholder="qwen3.5:4b-q8_0" />
-                    </label>
-                    <label class="field">
-                      <span>上下文预算（tokens）</span>
-                      <input type="text" id="contextBudgetLabel" readonly value="8192" />
-                    </label>
-                    <label class="field">
-                      <span>单轮最大工具步数</span>
-                      <input type="number" id="maxStepsInput" min="1" max="30" value="10" />
-                    </label>
-                  </div>
                 </div>
                 <div class="composer-actions">
-                  <span class="hint-text">Enter 发送 · Shift+Enter 换行</span>
+                  <button class="meta-chip hidden" id="voiceBtn" type="button" aria-pressed="false"
+                    aria-label="离线语音输入" aria-keyshortcuts="F8" title="中文离线听写 · 点击开始或停止，也可按住 F8 说话，Esc 取消">
+                    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                      stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                      <g class="voice-mic"><rect x="7" y="1.5" width="6" height="10" rx="3"/>
+                      <path d="M4 9a6 6 0 0 0 12 0M10 15v3.5M7 18.5h6"/></g>
+                      <rect class="voice-stop" x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/>
+                    </svg><span id="voiceLabel">语音输入</span>
+                  </button>
+                  <button class="meta-chip web-btn" id="webSearchBtn" type="button"
+                    title="添加 /search 前缀，发送后仅将本次关键词交给 DuckDuckGo" aria-pressed="false">
+                    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                      <circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/>
+                    </svg>联网搜索
+                  </button>
                   <button class="send-btn" id="sendBtn" type="submit" title="发送指令" aria-label="发送指令">
                     <svg class="send-icon" width="15" height="15" viewBox="0 0 16 16" fill="none">
                       <path d="M8 13V3M8 3L3.75 7.25M8 3L12.25 7.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -143,6 +159,7 @@
                 </div>
               </div>
             </form>
+            <div class="compose-info"><span id="sandboxBadge"></span><span id="activeStepsLabel"></span></div>
           </div>
         </footer>
       </main>
@@ -292,6 +309,36 @@
     </div>
   </div>
 
+  <dialog class="studio-dialog" id="settingsPopover" aria-labelledby="modelHeading">
+    <form id="modelForm">
+      <div class="dialog-heading"><h2 id="modelHeading">选择模型</h2><button class="close-dialog" type="button" aria-label="关闭">×</button></div>
+      <p class="service" id="modelService"></p>
+      <div id="installedModels" role="group" aria-label="可选模型"></div>
+      <label class="field"><span>自定义模型名称</span>
+        <input id="modelInput" maxlength="160" required spellcheck="false" autocomplete="off" placeholder="输入服务端的模型 ID"/>
+      </label>
+      <div class="params">
+        <label class="field"><span>上下文预算（tokens）</span><input id="contextBudgetLabel" readonly/></label>
+        <label class="field"><span>最大工具步数</span><input id="maxStepsInput" type="number" min="1" max="30" required value="10"/></label>
+      </div>
+      <div class="auth-controls"><span id="accessHint"></span><button type="button" id="editKey">设置密钥</button><button type="button" id="forgetKey">忘记密钥</button></div>
+      <p class="dialog-error" id="modelError" role="alert"></p>
+      <footer><button type="button" class="secondary close-dialog">取消</button><button class="primary" type="submit">使用模型</button></footer>
+    </form>
+  </dialog>
+  <dialog class="studio-dialog" id="keyDialog" aria-labelledby="keyHeading">
+    <form id="keyForm" autocomplete="off">
+      <div class="dialog-heading"><h2 id="keyHeading">输入 API Key</h2><button class="close-dialog" type="button" aria-label="关闭">×</button></div>
+      <p id="keyModel"></p><p class="service" id="keyHost"></p>
+      <label class="field"><span>API Key</span>
+        <input id="sessionKey" type="password" autocomplete="off" required maxlength="2048" spellcheck="false" placeholder="粘贴此服务的 API Key"/>
+      </label>
+      <p class="safety-note">仅在当前窗口内存中使用。刷新或关闭后清除。</p>
+      <p class="dialog-error" id="keyError" role="alert"></p>
+      <footer><button class="secondary close-dialog" type="button">取消</button><button type="submit" class="primary" id="keyConfirm">确认并发送</button></footer>
+    </form>
+  </dialog>
   <script src="app.js"></script>
+  <script src="murmur.js"></script>
 </body>
 </html>
